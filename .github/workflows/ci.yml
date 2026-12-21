@@ -7,7 +7,8 @@ on:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # Na main, nunca interrompe um deploy pela metade.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   backend:
@@ -79,9 +80,43 @@ jobs:
           cache-dependency-path: backend/requirements*.txt
       - run: pip install cfn-lint==1.61.0
       - run: python backend/scripts/build_lambda.py
-      - run: cfn-lint template.yaml
+      - run: cfn-lint template.yaml infra/bootstrap.yaml
       - name: Import the packaged handler
         run: python -S -c "import sys; sys.path.insert(0, '.'); import lambda_handler"
         working-directory: .build/lambda
         env:
           GOOGLE_API_KEY: test-key
+
+  # Só roda na main, com tudo verde e depois que as variáveis da AWS existirem (ver docs/deploy-aws.md).
+  deploy:
+    name: Deploy to AWS Lambda
+    needs: [backend, frontend, docker, lambda]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.AWS_DEPLOY_ROLE_ARN != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      AWS_REGION: us-east-1
+      STACK: synapse-prod
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: python backend/scripts/build_lambda.py
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - name: Deploy
+        run: >-
+          sam deploy --stack-name "$STACK" --region "$AWS_REGION" --s3-bucket "$BUCKET"
+          --no-confirm-changeset --no-fail-on-empty-changeset
+        env:
+          BUCKET: ${{ vars.AWS_ARTIFACTS_BUCKET }}
+      - name: Smoke test
+        run: |
+          url=$(aws cloudformation describe-stacks --stack-name "$STACK" \
+            --query "Stacks[0].Outputs[?OutputKey=='ApiUrl'].OutputValue" --output text)
+          curl --fail --silent --show-error --max-time 30 --retry 3 --retry-all-errors "${url}api/health"

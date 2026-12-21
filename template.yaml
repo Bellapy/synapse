@@ -1,6 +1,6 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Transform: AWS::Serverless-2016-10-31
-Description: Synapse API - FastAPI no Lambda, com Function URL, metricas e alarmes. Passo a passo em docs/deploy-aws.md.
+Description: Synapse API - FastAPI no Lambda, com Function URL, metricas e alarmes. Depende de infra/bootstrap.yaml (ver docs/deploy-aws.md).
 
 Parameters:
   Stage:
@@ -11,10 +11,6 @@ Parameters:
     Type: String
     Default: https://synapse-six-inky.vercel.app
     Description: Origens liberadas no CORS, separadas por virgula
-  AlarmEmail:
-    Type: String
-    Default: ""
-    Description: E-mail que recebe os alarmes e o alerta de orcamento (vazio desativa os dois)
   ReservedConcurrency:
     Type: Number
     Default: -1
@@ -23,7 +19,6 @@ Parameters:
       qualquer reserva; em contas com limite de 1000, use 5.
 
 Conditions:
-  HasEmail: !Not [!Equals [!Ref AlarmEmail, ""]]
   HasReservedConcurrency: !Not [!Equals [!Ref ReservedConcurrency, -1]]
 
 Resources:
@@ -47,13 +42,7 @@ Resources:
         LogFormat: JSON
         ApplicationLogLevel: INFO
         SystemLogLevel: INFO
-      # A role criada pelo SAM ja permite gravar logs; isto e tudo o que ela pode fazer alem disso.
-      Policies:
-        - Version: "2012-10-17"
-          Statement:
-            - Effect: Allow
-              Action: ssm:GetParametersByPath
-              Resource: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/synapse/${Stage}
+      Role: !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/synapse-api-${Stage}
       # Sem API Gateway: ele corta a resposta em 30s. O CORS fica so no FastAPI, para nao duplicar cabecalhos.
       FunctionUrlConfig:
         AuthType: NONE
@@ -119,13 +108,6 @@ Resources:
           Unit: Count
 
   # --- Alarmes ---
-  AlarmTopic:
-    Type: AWS::SNS::Topic
-    Condition: HasEmail
-    Properties:
-      Subscription:
-        - Protocol: email
-          Endpoint: !Ref AlarmEmail
   FunctionErrorsAlarm:
     Type: AWS::CloudWatch::Alarm
     Properties:
@@ -139,7 +121,7 @@ Resources:
       Threshold: 1
       ComparisonOperator: GreaterThanOrEqualToThreshold
       TreatMissingData: notBreaching
-      AlarmActions: !If [HasEmail, [!Ref AlarmTopic], !Ref AWS::NoValue]
+      AlarmActions: [!Sub "arn:${AWS::Partition}:sns:${AWS::Region}:${AWS::AccountId}:synapse-alarms-${Stage}"]
   ThrottlesAlarm:
     Type: AWS::CloudWatch::Alarm
     Properties:
@@ -153,7 +135,7 @@ Resources:
       Threshold: 5
       ComparisonOperator: GreaterThanOrEqualToThreshold
       TreatMissingData: notBreaching
-      AlarmActions: !If [HasEmail, [!Ref AlarmTopic], !Ref AWS::NoValue]
+      AlarmActions: [!Sub "arn:${AWS::Partition}:sns:${AWS::Region}:${AWS::AccountId}:synapse-alarms-${Stage}"]
   AiUnavailableAlarm:
     Type: AWS::CloudWatch::Alarm
     Properties:
@@ -166,30 +148,7 @@ Resources:
       Threshold: 3
       ComparisonOperator: GreaterThanOrEqualToThreshold
       TreatMissingData: notBreaching
-      AlarmActions: !If [HasEmail, [!Ref AlarmTopic], !Ref AWS::NoValue]
-
-  # Avisa, mas nao bloqueia a cobranca.
-  MonthlyBudget:
-    Type: AWS::Budgets::Budget
-    Condition: HasEmail
-    Properties:
-      Budget:
-        BudgetType: COST
-        TimeUnit: MONTHLY
-        BudgetLimit: { Amount: 1, Unit: USD }
-      NotificationsWithSubscribers:
-        - Notification:
-            NotificationType: ACTUAL
-            ComparisonOperator: GREATER_THAN
-            Threshold: 10
-            ThresholdType: PERCENTAGE
-          Subscribers: [{ SubscriptionType: EMAIL, Address: !Ref AlarmEmail }]
-        - Notification:
-            NotificationType: FORECASTED
-            ComparisonOperator: GREATER_THAN
-            Threshold: 100
-            ThresholdType: PERCENTAGE
-          Subscribers: [{ SubscriptionType: EMAIL, Address: !Ref AlarmEmail }]
+      AlarmActions: [!Sub "arn:${AWS::Partition}:sns:${AWS::Region}:${AWS::AccountId}:synapse-alarms-${Stage}"]
 
   Dashboard:
     Type: AWS::CloudWatch::Dashboard
