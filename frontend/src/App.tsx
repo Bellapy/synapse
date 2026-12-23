@@ -42,6 +42,9 @@ export default function App() {
 
   useEffect(() => {
     document.body.classList.toggle('noite', night);
+    // O ícone da aba e a cor do navegador acompanham o tema.
+    document.getElementById('favicon')?.setAttribute('href', night ? '/icon-night.svg' : '/icon-paper.svg');
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', night ? '#120f24' : '#f1e9d8');
   }, [night]);
 
   useEffect(() => {
