@@ -100,13 +100,19 @@ async def run_with_fallback(build: Callable[[str], Any], inputs: dict) -> tuple[
     running: dict[asyncio.Task, tuple[str, float]] = {}
     failures: list[str] = []
 
+    async def attempt(model: str) -> Any:
+        # Montar o cliente do Gemini é síncrono e pesado (cria o contexto SSL, que no Windows lê o repositório de
+        # certificados e já levou dezenas de segundos). Fora do event loop, nada mais fica parado esperando por isso.
+        chain = await asyncio.to_thread(build, model)
+        return await chain.ainvoke(inputs)
+
     def launch() -> bool:
         remaining = deadline - time.monotonic()
         if not queue or remaining < 1.0:
             return False
         model = queue.pop(0)
         timeout = min(config.AI_ATTEMPT_TIMEOUT_SECONDS, remaining)
-        task = asyncio.ensure_future(asyncio.wait_for(build(model).ainvoke(inputs), timeout=timeout))
+        task = asyncio.ensure_future(asyncio.wait_for(attempt(model), timeout=timeout))
         running[task] = (model, time.monotonic())
         return True
 
@@ -134,11 +140,17 @@ async def run_with_fallback(build: Callable[[str], Any], inputs: dict) -> tuple[
                     cooldown = _mark_failed(model, exc)
                     summary = f"{model}: {type(exc).__name__}: {str(exc)[:160]}"
                     failures.append(summary)
-                    logger.warning("Modelo falhou após %.1fs (cooldown %.0fs) - %s", elapsed, cooldown, summary)
+                    logger.warning(
+                        "Modelo falhou após %.1fs (cooldown %.0fs) - %s", elapsed, cooldown, summary,
+                        extra={"event": "ai_call", "outcome": "error", "model": model, "duration_ms": round(elapsed * 1000)},
+                    )
                     continue
 
                 _mark_ok(model)
-                logger.info("IA ok com %s em %.1fs", model, elapsed)
+                logger.info(
+                    "IA ok com %s em %.1fs", model, elapsed,
+                    extra={"event": "ai_call", "outcome": "ok", "model": model, "duration_ms": round(elapsed * 1000)},
+                )
                 return result, model
 
             if not running:
@@ -150,6 +162,10 @@ async def run_with_fallback(build: Callable[[str], Any], inputs: dict) -> tuple[
                 # Passou do limiar sem responder e perdeu para outro modelo: trata como lento, senão todo pedido
                 # voltaria a pagar a espera do hedge neste mesmo modelo.
                 cooldown = _mark_failed(model, asyncio.TimeoutError("lento demais (perdeu o hedge)"))
-                logger.warning("Modelo %s lento: de molho por %.0fs", model, cooldown)
+                logger.warning(
+                    "Modelo %s lento: de molho por %.0fs", model, cooldown,
+                    extra={"event": "ai_call", "outcome": "slow", "model": model},
+                )
 
+    logger.error("Nenhum modelo de IA respondeu", extra={"event": "ai_unavailable"})
     raise AIUnavailableError("; ".join(failures) or "sem tempo restante para tentar um modelo")

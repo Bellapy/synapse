@@ -35,14 +35,14 @@ def cache_response(expire: int = 86400):
 
             cached = memory_cache.get(cache_key)
             if cached is not None:
-                logger.info("Cache de memória (%s).", func.__name__)
+                logger.info("Cache de memória (%s).", func.__name__, extra={"event": "cache", "outcome": "hit", "layer": "memory"})
                 return cached
 
             if redis_client is not None:
                 try:
                     cached_result = await redis_client.get(cache_key)
                     if cached_result:
-                        logger.info("Cache do Redis (%s).", func.__name__)
+                        logger.info("Cache do Redis (%s).", func.__name__, extra={"event": "cache", "outcome": "hit", "layer": "redis"})
                         value = json.loads(cached_result)
                         memory_cache.set(cache_key, value, expire)
                         return value
@@ -56,6 +56,7 @@ def cache_response(expire: int = 86400):
                 result = await asyncio.shield(running)
                 return result
 
+            logger.info("Sem cache (%s).", func.__name__, extra={"event": "cache", "outcome": "miss"})
             task = asyncio.ensure_future(func(*args, **kwargs))
             _inflight[cache_key] = task
             task.add_done_callback(lambda _t, k=cache_key: _inflight.pop(k, None))

@@ -13,6 +13,9 @@ _memory_hits: dict[str, list[float]] = defaultdict(list)
 
 
 def _client_ip(request: Request) -> str:
+    # No Lambda, o IP vem da própria AWS; o X-Forwarded-For pode ser forjado pelo cliente para furar o limite.
+    if "aws.event" in request.scope and request.client:
+        return request.client.host
     forwarded = request.headers.get("x-forwarded-for")
     if forwarded:
         return forwarded.split(",")[0].strip()
