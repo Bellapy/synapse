@@ -1,138 +1,147 @@
 <div align="center">
-  <h1 align="center">Synapse</h1>
-  <p align="center"><i>The Thought Weaver</i></p>
-  <br>
-  <p align="center">
-    Uma ferramenta de exploração visual que transforma dúvidas em constelações de conhecimento.
-  </p>
-  <p align="center">
-    <a href="https://synapse-six-inky.vercel.app/"><strong>Ver Aplicação Ao Vivo »</strong></a>
-    obs: caso não funcionar, espere alguns minutos até que a ia possa gerar novamente! esse projeto utiliza a versão gratuita. 
-  </p>
+
+<img src="frontend/public/icon-paper.svg" width="72" alt="">
+
+# Synapse
+
+**Toda pergunta acende outras.**
+
+Escreva um assunto. O Synapse desenha as ideias como neurônios e mostra como uma leva à outra.
+
+[**Abrir o Synapse →**](https://synapse-mapa.vercel.app/)
+
 </div>
 
-<br>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/inicio-noite.png">
+  <img alt="Tela inicial do Synapse" src="docs/img/inicio-papel.png">
+</picture>
 
-> "O que é um pensamento, senão uma faísca em uma vasta rede de neurônios? E se pudéssemos ver essa rede?"
+> O back-end usa planos gratuitos: depois de um tempo parado, a primeira busca pode levar até 1 minuto.
 
-Synapse não é um motor de busca. É um arquiteto de ideias. Ele pega o fio solto de uma pergunta e tece um mapa visual de conceitos interconectados, revelando as relações — as harmonias e as dissonâncias — que formam a tapeçaria do conhecimento.
+## Da pergunta ao mapa
 
-![Tela inicial do Synapse](https://raw.githubusercontent.com/Bellapy/synapse/main/frontend/public/img1.png)
+A IA lê o assunto e devolve as primeiras ideias, ligadas entre si.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/busca-noite.webp">
+  <img alt="Digitando uma pergunta e vendo os neurônios nascerem" src="docs/img/busca-papel.webp">
+</picture>
 
----
+## Um mapa que dá para girar
 
-## ◆ A Singularidade de uma Ideia
+Arraste para girar, aproxime com a rolagem e volte ao começo com um botão.
 
-Todo universo começa com um ponto. No Synapse, esse ponto é a sua curiosidade.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/mapa-noite.webp">
+  <img alt="Girando o mapa de neurônios" src="docs/img/mapa-papel.webp">
+</picture>
 
-1.  **A Pergunta como Semente:** Comece com qualquer coisa. Uma dúvida filosófica, um conceito científico, um termo histórico. A barra de busca, inicialmente no centro da sua atenção, desliza para o topo, dando lugar à sua criação.
-2.  **O Big Bang Conceitual:** A IA interpreta sua semente e gera uma galáxia inicial de 5 a 7 conceitos interconectados. Este não é um resultado de busca linear; é um sistema solar de ideias, prontas para serem exploradas.
-3.  **Navegação Intuitiva:** Voe por este universo 3D. Gire, dê zoom e sinta a estrutura do conhecimento que você acabou de criar.
+## Cada ideia, explicada
 
-![Geração inicial do grafo de conhecimento](https://raw.githubusercontent.com/Bellapy/synapse/main/frontend/public/img2.png)
-_Após a busca, o primeiro sistema de ideias é tecido na tela._
+Clique em um neurônio para ler o que ele tem a ver com a sua pergunta.
 
----
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/ideia-noite.webp">
+  <img alt="Abrindo o painel de uma ideia" src="docs/img/ideia-papel.webp">
+</picture>
 
-## ◆ Tecendo a Realidade: Expansão e Dissonância
+## Expandir ou contra-argumentar
 
-Um pensamento nunca existe isoladamente. Ele convida outros.
+Peça desdobramentos (em verde) ou contrapontos (em vinho), e o mapa cresce a partir daquela ideia.
 
-*   **Expansão (Verde):** Clique duas vezes em qualquer nó para expandir esse conceito, tecendo novas ideias e conexões (em verde) à sua constelação.
-*   **Contra-Argumento (Vermelho):** Selecione um nó e desafie-o. Synapse buscará um contraponto, uma crítica ou uma ideia oposta (em vermelho), adicionando tensão dialética e profundidade ao seu mapa.
-*   **Painel de Insights:** Clique uma vez em um nó para invocar um painel de insights flutuante, que explica o conceito *no contexto da sua pergunta original*.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/expansao-noite.webp">
+  <img alt="Novas ideias brotando de um neurônio" src="docs/img/expansao-papel.webp">
+</picture>
 
-![Interação avançada com o grafo](https://raw.githubusercontent.com/Bellapy/synapse/main/frontend/public/img3.png)
-_A exploração aprofunda o mapa, revelando novas perspectivas e contra-argumentos em cores distintas._
+## Também em texto
 
----
+A mesma pesquisa como leitura, com um neurônio para cada ideia.
 
-## ◆ A Arquitetura por Trás do Cosmos
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/texto-noite.webp">
+  <img alt="Lendo a pesquisa em texto" src="docs/img/texto-papel.webp">
+</picture>
 
-Synapse é construído sobre uma pilha de tecnologias moderna, desacoplada e reativa, projetada para performance e uma experiência de usuário fluida.
+## A inteligência artificial por dentro
 
-| Camada    | Tecnologia                                                                                                     | Propósito                                       |
-| :-------- | :------------------------------------------------------------------------------------------------------------- | :---------------------------------------------- |
-| **Frontend**  | **React (Vite), Three.js, Zustand, Framer Motion, TailwindCSS**                                                | Interface reativa, renderização 3D e estado global. |
-| **Backend**   | **FastAPI (Python), Pydantic**                                                                                 | API assíncrona de alta performance e validação de dados.    |
-| **IA**        | **Google Gemini via LangChain**                                                                                | Geração de grafos de conhecimento estruturados.   |
-| **Deploy**    | **Vercel (Frontend) & Render (Backend)**                                                                       | Hospedagem escalável e CI/CD contínuo.          |
+API assíncrona em Python e FastAPI, com o Google Gemini integrado pelo LangChain.
 
-### O Fluxo de um Pensamento
-```mermaid
-sequenceDiagram
-    participant User
-    participant Frontend (React)
-    participant Backend (FastAPI)
-    participant Gemini AI
+**Orquestração de modelos**
 
-    User->>Frontend (React): Digita a pergunta
-    Frontend (React)->>Backend (FastAPI): POST /api/generate-graph
-    Backend (FastAPI)->>Gemini AI: Constrói prompt e invoca
-    Gemini AI-->>Backend (FastAPI): Retorna JSON {nodes, edges}
-    Backend (FastAPI)-->>Frontend (React): Valida e devolve JSON
-    Frontend (React)->>User: Renderiza a constelação inicial
-```
+- Roteador próprio com modelo preferido e modelos reserva: se um falha, o próximo assume.
+- *Request hedging*: passou de 5 s sem resposta, outro modelo é chamado em paralelo e vale quem responder primeiro.
+- *Circuit breaker*: o modelo que falhou fica um tempo de fora, e o tempo cresce conforme o tipo e a repetição do erro.
+- Limite de 12 s por tentativa e 40 s no total.
 
----
+**Respostas confiáveis**
 
-## ◆ Como Executar este Universo Localmente
+- Saída estruturada e validada com Pydantic.
+- O modelo decide só o conteúdo. Identificadores, duplicidades, colisões e integridade das ligações são resolvidos por código determinístico e testado.
+- Três prompts diferentes: criar o mapa, expandir uma ideia e contra-argumentar.
 
-Para explorar o código e rodar o Synapse em sua própria máquina:
+**Cache e proteção**
 
-**Pré-requisitos:**
-*   Node.js (v18+)
-*   Python (v3.9+)
-*   Uma chave de API do Google AI Studio.
+- Duas camadas: memória (LRU com expiração) e Redis, por 24 h.
+- Pedidos iguais feitos ao mesmo tempo dividem uma única chamada à IA.
+- Limite de pedidos por IP, e a API segue funcionando se o Redis ou o banco caírem.
 
-**1. Clone o repositório:**
+## Desempenho
+
+| Onde | Resultado |
+| :--- | :--- |
+| Resposta da IA | 2 a 5 s com o modelo escolhido em medições próprias ([script de benchmark](backend/scripts/benchmark_ai.py)) |
+| Tokens por chamada | cerca de 30% a menos na busca, 70% a menos na expansão e 25% a menos nos textos |
+| Primeira busca | clientes da IA criados antes, fora do *event loop*, para não travar o servidor |
+| Interface | 228 KB de JavaScript (76 KB comprimido), com desenho próprio em canvas 2D |
+| Imagens Docker | 88% menores no front (681 → 79 MB) e 45% no back (667 → 364 MB) |
+
+Para os prompts gastarem menos, o modelo deixou de escrever o que ninguém lia: os textos de cada ideia são pedidos só quando abertos, e o que é mecânico saiu do prompt e foi para o código.
+
+## Tecnologias
+
+| Parte | Tecnologias |
+| :--- | :--- |
+| Interface | React, TypeScript, Vite, Zustand, TanStack Query, canvas 2D |
+| API | Python, FastAPI, Pydantic, LangChain, Google Gemini |
+| Dados | PostgreSQL (SQLAlchemy assíncrono, asyncpg, Alembic) e Redis |
+| Testes e entrega | 101 testes (80 Pytest e 21 Vitest), GitHub Actions, Docker e Nginx |
+| Publicação | Vercel (interface) e Render (API) |
+
+A API também roda em **AWS Lambda**: infraestrutura como código com AWS SAM, IAM de privilégio mínimo, segredos no SSM, logs, métricas e alarmes no CloudWatch e deploy pelo GitHub Actions sem chaves fixas ([guia](docs/deploy-aws.md)).
+
+## Rodando na sua máquina
+
+Você precisa de Node 22, Python 3.13 e uma chave do [Google AI Studio](https://aistudio.google.com/).
+
+**API**
+
 ```bash
-git clone https://github.com/Bellapy/synapse.git
-cd synapse
-```
-
-**2. Configure o Backend:**
-```bash
-# Navegue para a pasta do backend
 cd backend
-
-# Crie e ative um ambiente virtual
 python -m venv venv
-source venv/Scripts/activate  # No Windows (Git Bash)
-# ou: venv\Scripts\activate   # No Windows (CMD)
-
-# Instale as dependências
+source venv/Scripts/activate   # Linux e macOS: source venv/bin/activate
 pip install -r requirements.txt
-
-# Crie seu arquivo de ambiente e adicione sua chave
-cp .env.example .env
-# Abra o arquivo .env e cole sua GOOGLE_API_KEY
+cp .env.example .env           # preencha GOOGLE_API_KEY
+uvicorn main:app --reload
 ```
 
-**3. Configure o Frontend:**
+**Interface**, em outro terminal:
+
 ```bash
-# Navegue para a pasta do frontend (a partir da raiz)
 cd frontend
-
-# Instale as dependências
 npm install
-
-# Crie o arquivo de ambiente para desenvolvimento local
-echo "VITE_API_URL=http://127.0.0.1:8000" > .env
+cp .env.example .env
+npm run dev
 ```
 
-**4. Inicie os servidores:**
-*   **Terminal 1 (Backend):**
-  ```bash
-  cd backend
-  source venv/Scripts/activate
-  uvicorn main:app --reload
-  ```
-*   **Terminal 2 (Frontend):**
-  ```bash
-  cd frontend
-  npm run dev
-  ```
+Abra `http://localhost:5173`. Para ver a interface sem a API, use `VITE_MOCK_API=true` no `.env` do front.
 
-Abra `http://localhost:5173` em seu navegador e comece a tecer.
+Com Docker, depois de preencher `backend/.env`, `docker compose up --build` sobe tudo.
+
+## Conferências
+
+```bash
+cd frontend && npm run lint && npm run typecheck && npm test && npm run build
+cd backend && pip install -r requirements-dev.txt && pytest
+```
