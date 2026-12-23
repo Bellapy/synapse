@@ -1,130 +1,112 @@
-import React, { lazy, Suspense, useState } from 'react';
-import { MotionConfig } from 'framer-motion';
-import { ArrowRight, LoaderCircle } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import useGraphStore from './store/graphStore';
 import { useGraphBusy, useSearchGraph } from './hooks/useGraphQueries';
-import { useSlowHint } from './hooks/useSlowHint';
-// O canvas 3D (three.js) é pesado: só é baixado quando necessário.
-const loadGraphCanvas = () => import('./components/graphCanvas');
-const GraphCanvas = lazy(loadGraphCanvas);
+import type { Scene } from './scene/engine';
+import SceneCanvas from './components/SceneCanvas';
+import SearchForm from './components/SearchForm';
 import SidePanel from './components/SidePanel';
-import ExampleMap from './components/ExampleMap';
-import Logo from './components/Logo';
-import Sky from './components/Sky';
+import TextView from './components/TextView';
+import CursorLight from './components/CursorLight';
+import { Words } from './components/Words';
+import { SynapseNode } from './types';
 
 const EXAMPLES = ['Por que sonhamos?', 'Como funciona a inflação?', 'O que é existencialismo?'];
 
-function App() {
-  const [query, setQuery] = useState('');
+export default function App() {
+  const scene = useRef<Scene | null>(null);
   const search = useSearchGraph();
-  const isLoading = useGraphBusy();
-  const isSlow = useSlowHint(isLoading);
-  const error = useGraphStore(state => state.error);
-  const hasNodes = useGraphStore(state => state.nodes.length > 0);
+  const busy = useGraphBusy();
+  const hasMap = useGraphStore(state => state.nodes.length > 0);
+  const query = useGraphStore(state => state.originalQuery);
+  const panelOpen = useGraphStore(state => !!state.selectedNode);
+  const [night, setNight] = useState(false);
+  const [wantsText, setWantsText] = useState(false);
+  const reading = hasMap && wantsText;
 
   const runSearch = (text: string) => {
-    if (text.trim() && !isLoading) {
-      search.mutate(text.trim());
-    }
+    if (!text.trim() || busy) return;
+    setWantsText(false);
+    search.mutate(text.trim());
   };
 
-  const handleSearch = (e: React.FormEvent) => {
-    e.preventDefault();
-    runSearch(query);
+  const showNeurons = (node?: SynapseNode) => {
+    setWantsText(false);
+    if (node) useGraphStore.getState().setSelectedNode(node);
   };
 
-  const searchForm = (
-    <form onSubmit={handleSearch} className="w-full">
-      <div className="flex items-center gap-2 rounded-xl border border-line bg-surface p-1.5 transition-colors focus-within:border-violet">
-        <input
-          type="text"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          onFocus={loadGraphCanvas}
-          placeholder="Digite um assunto"
-          aria-label="Sua pergunta ou assunto"
-          className="min-w-0 flex-1 bg-transparent px-3 py-2 text-base placeholder:text-muted focus:outline-none"
-          disabled={isLoading}
-        />
-        <button
-          type="submit"
-          className="flex shrink-0 items-center gap-2 rounded-lg bg-violet px-4 py-2.5 font-semibold text-white transition-colors hover:bg-violet-hover disabled:opacity-60"
-          disabled={isLoading}
-        >
-          <span>{isLoading ? 'Criando' : 'Criar mapa'}</span>
-          {isLoading ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <ArrowRight className="h-4 w-4" />}
-        </button>
-      </div>
-      {isSlow && !error && (
-        <p className="mt-3 text-sm text-muted">
-          Acordando o servidor gratuito... a primeira busca pode levar até 1 minuto.
-        </p>
-      )}
-      {error && <p role="alert" className="mt-3 text-sm text-[#f2788a]">{error}</p>}
-    </form>
-  );
+  const goHome = () => {
+    setWantsText(false);
+    useGraphStore.getState().setError(null);
+    useGraphStore.getState().clearGraph();
+  };
+
+  useEffect(() => {
+    document.body.classList.toggle('noite', night);
+  }, [night]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      const { selectedNode, clearSelectedNode } = useGraphStore.getState();
+      if (selectedNode) clearSelectedNode();
+      else setWantsText(false);
+    };
+    addEventListener('keydown', onKey);
+    return () => removeEventListener('keydown', onKey);
+  }, []);
+
+  const classes = ['app', hasMap && 'map', reading && 'is-reading', panelOpen && 'has-panel'].filter(Boolean).join(' ');
 
   return (
-    <MotionConfig reducedMotion="user">
-      <main className="relative h-dvh w-full overflow-hidden">
-        <Sky />
-        {hasNodes ? (
-          <>
-            <Suspense fallback={null}>
-              <GraphCanvas />
-            </Suspense>
-            <header className="pointer-events-none absolute inset-x-0 top-0 z-10 flex flex-col gap-3 p-4 md:flex-row md:items-start md:p-6">
-              <div className="pointer-events-auto md:w-48 md:pt-3">
-                <Logo />
-              </div>
-              <div className="pointer-events-auto w-full md:mx-auto md:max-w-xl">{searchForm}</div>
-              <div className="hidden w-48 md:block" />
-            </header>
-          </>
-        ) : (
-          <div className="relative h-full overflow-y-auto">
-            <div className="mx-auto flex min-h-full max-w-6xl flex-col px-5 py-6 md:px-10">
-              <header>
-                <Logo />
-              </header>
-              <div className="grid flex-1 items-center gap-14 py-10 lg:grid-cols-[1.15fr_1fr]">
-                <section>
-                  <h1 className="font-display text-[2.75rem] font-extrabold leading-[1.02] tracking-tight sm:text-6xl lg:text-7xl">
-                    Pergunte algo e veja as ideias se conectarem.
-                  </h1>
-                  <p className="mt-6 max-w-md text-lg leading-relaxed text-muted">
-                    O Synapse transforma a sua pergunta em um mapa 3D. Clique em uma ideia para entender, expandir ou contestar.
-                  </p>
-                  <div className="mt-8 max-w-xl">{searchForm}</div>
-                  <div className="mt-4 flex flex-wrap gap-2">
-                    {EXAMPLES.map(example => (
-                      <button
-                        key={example}
-                        type="button"
-                        disabled={isLoading}
-                        onClick={() => {
-                          setQuery(example);
-                          runSearch(example);
-                        }}
-                        className="rounded-full border border-line px-3.5 py-1.5 text-sm text-muted transition-colors hover:border-violet hover:text-paper disabled:opacity-60"
-                      >
-                        {example}
-                      </button>
-                    ))}
-                  </div>
-                </section>
-                <div className="hidden lg:block">
-                  <ExampleMap />
-                </div>
-              </div>
-            </div>
+    <main className={classes}>
+      <SceneCanvas sceneRef={scene} covered={reading} />
+
+      <header className="topbar">
+        <button className="brand" onClick={goHome}>Synapse</button>
+        {hasMap && (
+          <div className="view-switch" role="group" aria-label="Como ver">
+            <button aria-pressed={!reading} onClick={() => setWantsText(false)}>neurônios</button>
+            <button aria-pressed={reading} onClick={() => { useGraphStore.getState().clearSelectedNode(); setWantsText(true); }}>texto</button>
           </div>
         )}
+        <button className="theme" onClick={() => setNight(!night)}>{night ? 'ver em papel' : 'ver à noite'}</button>
+      </header>
 
-        <SidePanel />
-      </main>
-    </MotionConfig>
+      <section className="intro">
+        {!hasMap && (
+          <>
+            <h1>
+              <Words text="Toda pergunta acende" step={0.07} /> <em><Words text="outras" start={0.21} /></em>
+              <Words text="." start={0.28} />
+            </h1>
+            <p>
+              <Words text="Escreva um assunto. O Synapse desenha as ideias como neurônios e mostra como uma leva à outra." start={0.35} step={0.04} />
+            </p>
+          </>
+        )}
+        <SearchForm key={query} onSearch={runSearch} />
+        {!hasMap && (
+          <ul className="examples">
+            {EXAMPLES.map(example => (
+              <li key={example}>
+                <button disabled={busy} onClick={() => runSearch(example)}>{example}</button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      {hasMap && (
+        <div className="zoom">
+          <button onClick={() => { useGraphStore.getState().clearSelectedNode(); scene.current?.recentre(); }} aria-label="Voltar o mapa ao começo" title="Voltar o mapa ao começo">⟲</button>
+          <button onClick={() => scene.current?.zoomIn()} aria-label="Aproximar">+</button>
+          <button onClick={() => scene.current?.zoomOut()} aria-label="Afastar">−</button>
+        </div>
+      )}
+
+      {reading && <TextView onShowNeuron={showNeurons} />}
+      <SidePanel onGrow={() => setWantsText(false)} />
+      <CursorLight sceneRef={scene} />
+    </main>
   );
 }
-
-export default App;
