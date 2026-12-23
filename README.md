@@ -8,7 +8,7 @@
 
 Escreva um assunto. O Synapse desenha as ideias como neurônios e mostra como uma leva à outra.
 
-[**Abrir o Synapse →**](https://synapse-six-inky.vercel.app/)
+[**Abrir o Synapse →**](https://synapse-mapa.vercel.app/)
 
 </div>
 
