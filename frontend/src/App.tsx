@@ -1,6 +1,6 @@
 import React, { lazy, Suspense, useState } from 'react';
-import { motion } from 'framer-motion';
-import { Search, LoaderCircle, Sparkles } from 'lucide-react';
+import { MotionConfig } from 'framer-motion';
+import { ArrowRight, LoaderCircle } from 'lucide-react';
 import useGraphStore from './store/graphStore';
 import { useGraphBusy, useSearchGraph } from './hooks/useGraphQueries';
 import { useSlowHint } from './hooks/useSlowHint';
@@ -8,6 +8,10 @@ import { useSlowHint } from './hooks/useSlowHint';
 const loadGraphCanvas = () => import('./components/graphCanvas');
 const GraphCanvas = lazy(loadGraphCanvas);
 import SidePanel from './components/SidePanel';
+import ExampleMap from './components/ExampleMap';
+import Logo from './components/Logo';
+
+const EXAMPLES = ['Por que sonhamos?', 'Como funciona a inflação?', 'O que é existencialismo?'];
 
 function App() {
   const [query, setQuery] = useState('');
@@ -17,78 +21,107 @@ function App() {
   const error = useGraphStore(state => state.error);
   const hasNodes = useGraphStore(state => state.nodes.length > 0);
 
-  const handleSearch = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (query.trim() && !isLoading) {
-      search.mutate(query.trim());
+  const runSearch = (text: string) => {
+    if (text.trim() && !isLoading) {
+      search.mutate(text.trim());
     }
   };
 
-  return (
-    <main className="relative min-h-screen w-full bg-galaxy-gradient overflow-hidden">
-      {hasNodes && (
-        <Suspense fallback={null}>
-          <GraphCanvas />
-        </Suspense>
+  const handleSearch = (e: React.FormEvent) => {
+    e.preventDefault();
+    runSearch(query);
+  };
+
+  const searchForm = (
+    <form onSubmit={handleSearch} className="w-full">
+      <div className="flex items-center gap-2 rounded-xl border border-line bg-surface p-1.5 transition-colors focus-within:border-violet">
+        <input
+          type="text"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          onFocus={loadGraphCanvas}
+          placeholder="Digite um assunto"
+          aria-label="Sua pergunta ou assunto"
+          className="min-w-0 flex-1 bg-transparent px-3 py-2 text-base placeholder:text-muted focus:outline-none"
+          disabled={isLoading}
+        />
+        <button
+          type="submit"
+          className="flex shrink-0 items-center gap-2 rounded-lg bg-violet px-4 py-2.5 font-semibold text-white transition-colors hover:bg-violet-hover disabled:opacity-60"
+          disabled={isLoading}
+        >
+          <span>{isLoading ? 'Criando' : 'Criar mapa'}</span>
+          {isLoading ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <ArrowRight className="h-4 w-4" />}
+        </button>
+      </div>
+      {isSlow && !error && (
+        <p className="mt-3 text-sm text-muted">
+          Acordando o servidor gratuito... a primeira busca pode levar até 1 minuto.
+        </p>
       )}
+      {error && <p role="alert" className="mt-3 text-sm text-[#f2788a]">{error}</p>}
+    </form>
+  );
 
-      <motion.div
-        className="absolute w-full max-w-lg px-4 z-10"
-        initial={{ top: '50%', left: '50%', x: '-50%', y: '-50%' }}
-        animate={{ top: hasNodes ? '2rem' : '50%' }}
-        transition={{ type: 'spring', stiffness: 120, damping: 20, delay: 0.2 }}
-      >
-        <div className="w-full text-center mb-8">
-            <motion.h1 
-                className="text-6xl font-bold text-white tracking-tighter"
-                initial={{ opacity: 1 }}
-                animate={{ opacity: hasNodes ? 0 : 1, y: hasNodes ? -20 : 0 }}
-                transition={{ duration: 0.5 }}
-            >
-                Synapse
-            </motion.h1>
-            <motion.p 
-                className="text-xl text-gray-400 mt-2 font-mono"
-                initial={{ opacity: 1 }}
-                animate={{ opacity: hasNodes ? 0 : 1, y: hasNodes ? -10 : 0 }}
-                transition={{ duration: 0.5, delay: 0.1 }}
-            >
-                The Thought Weaver
-            </motion.p>
-        </div>
-        
-        <form onSubmit={handleSearch} className="glass-panel p-4">
-          <div className="relative">
-            <input
-              type="text"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              onFocus={loadGraphCanvas}
-              placeholder="Tecelã, desvende para mim..."
-              className="w-full bg-white/5 border border-white/10 rounded-lg py-3 px-4 pl-12 focus:outline-none focus:border-electric-cyan transition-all"
-              disabled={isLoading}
-            />
-            <Search className="absolute left-4 top-3.5 text-gray-500 w-5 h-5" />
-            <button
-              type="submit"
-              className="absolute right-2 top-[7px] h-9 px-4 rounded-md bg-magenta-glow/80 hover:bg-magenta-glow text-white font-bold transition-all shadow-lg shadow-magenta-glow/20 flex items-center justify-center gap-2 disabled:bg-gray-500"
-              disabled={isLoading}
-            >
-              {isLoading ? <LoaderCircle className="animate-spin w-5 h-5" /> : <Sparkles className="w-5 h-5" />}
-              <span>Tecelar</span>
-            </button>
+  return (
+    <MotionConfig reducedMotion="user">
+      <main className="relative h-dvh w-full overflow-hidden">
+        {hasNodes ? (
+          <>
+            <Suspense fallback={null}>
+              <GraphCanvas />
+            </Suspense>
+            <header className="pointer-events-none absolute inset-x-0 top-0 z-10 flex flex-col gap-3 p-4 md:flex-row md:items-start md:p-6">
+              <div className="pointer-events-auto md:w-48 md:pt-3">
+                <Logo />
+              </div>
+              <div className="pointer-events-auto w-full md:mx-auto md:max-w-xl">{searchForm}</div>
+              <div className="hidden w-48 md:block" />
+            </header>
+          </>
+        ) : (
+          <div className="h-full overflow-y-auto">
+            <div className="mx-auto flex min-h-full max-w-6xl flex-col px-5 py-6 md:px-10">
+              <header>
+                <Logo />
+              </header>
+              <div className="grid flex-1 items-center gap-14 py-10 lg:grid-cols-[1.15fr_1fr]">
+                <section>
+                  <h1 className="font-display text-[2.75rem] font-extrabold leading-[1.02] tracking-tight sm:text-6xl lg:text-7xl">
+                    Pergunte algo e veja as ideias se conectarem.
+                  </h1>
+                  <p className="mt-6 max-w-md text-lg leading-relaxed text-muted">
+                    O Synapse transforma a sua pergunta em um mapa 3D. Clique em uma ideia para entender, expandir ou contestar.
+                  </p>
+                  <div className="mt-8 max-w-xl">{searchForm}</div>
+                  <div className="mt-4 flex flex-wrap gap-2">
+                    {EXAMPLES.map(example => (
+                      <button
+                        key={example}
+                        type="button"
+                        disabled={isLoading}
+                        onClick={() => {
+                          setQuery(example);
+                          runSearch(example);
+                        }}
+                        className="rounded-full border border-line px-3.5 py-1.5 text-sm text-muted transition-colors hover:border-violet hover:text-paper disabled:opacity-60"
+                      >
+                        {example}
+                      </button>
+                    ))}
+                  </div>
+                </section>
+                <div className="hidden lg:block">
+                  <ExampleMap />
+                </div>
+              </div>
+            </div>
           </div>
-          {isSlow && !error && (
-            <p className="text-gray-400 text-center text-sm mt-2 font-mono">
-              Acordando o servidor gratuito... a primeira busca pode levar até 1 minuto.
-            </p>
-          )}
-          {error && <p className="text-red-400 text-center mt-2">{error}</p>}
-        </form>
-      </motion.div>
+        )}
 
-      <SidePanel />
-    </main>
+        <SidePanel />
+      </main>
+    </MotionConfig>
   );
 }
 

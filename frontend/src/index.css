@@ -4,17 +4,15 @@
 
 @layer base {
   body {
-    @apply bg-deep-space text-white overflow-hidden;
-    font-family: 'Inter', sans-serif; /* Fonte moderna sans-serif */
+    @apply bg-ink text-paper overflow-hidden font-sans antialiased;
+  }
+
+  :focus-visible {
+    @apply outline outline-2 outline-offset-2 outline-violet-soft;
   }
 }
 
-/* Utilitário para o efeito de Vidro (Glassmorphism) */
-.glass-panel {
-  @apply bg-white/10 backdrop-blur-lg border border-white/20 rounded-2xl shadow-2xl;
-}
-
-/* Efeito de brilho nos nós (Glow) */
-.glow-cyan {
-  box-shadow: 0 0 15px #22d3ee;
+/* Rótulo que aparece ao passar o mouse sobre uma conexão do grafo. */
+.scene-tooltip {
+  font-family: 'Figtree Variable', system-ui, sans-serif !important;
 }

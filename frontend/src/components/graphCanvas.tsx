@@ -2,8 +2,6 @@ import { memo, useCallback, useEffect, useMemo, useRef } from 'react';
 import useMeasure from 'react-use-measure';
 import ForceGraph3D from 'react-force-graph-3d';
 import * as THREE from 'three';
-import { Vector2 } from 'three';
-import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { useShallow } from 'zustand/react/shallow';
 import useGraphStore from '../store/graphStore';
 import { useExpandNode } from '../hooks/useGraphQueries';
@@ -14,64 +12,71 @@ const ForceGraph3DComponent = ForceGraph3D as any;
 type Origin = NonNullable<SynapseNode['origin']>;
 
 const NODE_COLORS: Record<Origin, string> = {
-  initial: '#22d3ee',
-  general: '#34d399',
-  counter: '#f43f5e',
+  initial: '#a99cff',
+  general: '#5fd0a5',
+  counter: '#f2788a',
 };
 
 const LINK_COLORS: Record<Origin, string> = {
-  initial: '#d946ef',
-  general: '#34d399',
-  counter: '#f43f5e',
+  initial: '#6b6291',
+  general: '#3f8f74',
+  counter: '#a85566',
 };
 
-const VERTEX_SHADER = `
-  varying vec3 vNormal;
-  void main() {
-    vNormal = normalize(normalMatrix * normal);
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-  }
-`;
-
-const FRAGMENT_SHADER = `
-  uniform vec3 coreColor;
-  uniform vec3 glowColor;
-  varying vec3 vNormal;
-  void main() {
-    float intensity = dot(vNormal, vec3(0.0, 0.0, 1.0));
-    float falloff = pow(intensity, 4.0);
-    vec3 blendedColor = mix(glowColor, coreColor, falloff);
-    float alpha = falloff * 0.8 + 0.2;
-    gl_FragColor = vec4(blendedColor, alpha);
-  }
-`;
-
-// Uma geometria e um material por origem, compartilhados entre todos os nós
-// (antes cada nó, a cada render, criava os seus e nunca os liberava).
-const sharedGeometry = new THREE.SphereGeometry(5, 24, 24);
-const materialCache = new Map<Origin, THREE.ShaderMaterial>();
+// Geometria, materiais e rótulos são compartilhados entre os nós e criados uma única vez.
+const sharedGeometry = new THREE.SphereGeometry(4, 24, 24);
+const materialCache = new Map<Origin, THREE.MeshBasicMaterial>();
+const labelCache = new Map<string, THREE.SpriteMaterial>();
 
 const getMaterial = (origin: Origin) => {
   let material = materialCache.get(origin);
   if (!material) {
-    material = new THREE.ShaderMaterial({
-      uniforms: {
-        coreColor: { value: new THREE.Color('#ffffff') },
-        glowColor: { value: new THREE.Color(NODE_COLORS[origin]) },
-      },
-      vertexShader: VERTEX_SHADER,
-      fragmentShader: FRAGMENT_SHADER,
-      blending: THREE.AdditiveBlending,
-      transparent: true,
-      depthWrite: false,
-    });
+    material = new THREE.MeshBasicMaterial({ color: NODE_COLORS[origin] });
     materialCache.set(origin, material);
   }
   return material;
 };
 
-const getNodeObject = (node: SynapseNode) =>
-  new THREE.Mesh(sharedGeometry, getMaterial(node.origin ?? 'initial')) as any;
+/** Nome do nó desenhado em um canvas, para ficar sempre visível na cena 3D. */
+const getLabelMaterial = (label: string) => {
+  let material = labelCache.get(label);
+  if (material) return material;
+
+  const canvas = document.createElement('canvas');
+  const context = canvas.getContext('2d')!;
+  const font = '600 48px "Figtree Variable", system-ui, sans-serif';
+  context.font = font;
+  canvas.width = Math.ceil(context.measureText(label).width) + 24;
+  canvas.height = 72;
+  // Redimensionar o canvas zera o contexto, então o estilo é definido depois.
+  context.font = font;
+  context.textAlign = 'center';
+  context.textBaseline = 'middle';
+  context.lineWidth = 8;
+  context.strokeStyle = '#13111c';
+  context.strokeText(label, canvas.width / 2, canvas.height / 2);
+  context.fillStyle = '#f3f1fa';
+  context.fillText(label, canvas.width / 2, canvas.height / 2);
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  material = new THREE.SpriteMaterial({ map: texture, depthWrite: false, depthTest: false });
+  labelCache.set(label, material);
+  return material;
+};
+
+const getNodeObject = (node: SynapseNode) => {
+  const group = new THREE.Group();
+  group.add(new THREE.Mesh(sharedGeometry, getMaterial(node.origin ?? 'initial')));
+
+  const material = getLabelMaterial(node.label);
+  const { width, height } = material.map!.image as HTMLCanvasElement;
+  const sprite = new THREE.Sprite(material);
+  sprite.scale.set((width / height) * 7, 7, 1);
+  sprite.position.y = -10;
+  group.add(sprite);
+  return group as any;
+};
 
 const getLinkColor = (link: any) => LINK_COLORS[(link.origin as Origin) ?? 'initial'] ?? LINK_COLORS.initial;
 
@@ -86,7 +91,7 @@ const GraphCanvas = () => {
   );
   const { expand } = useExpandNode();
   const graphRef = useRef<any>(null);
-  const bloomRef = useRef<UnrealBloomPass | null>(null);
+  const shouldFitRef = useRef(true);
   const [ref, bounds] = useMeasure();
 
   const graphData = useMemo(() => ({
@@ -102,22 +107,21 @@ const GraphCanvas = () => {
   const hasGraph = nodes.length > 0 && bounds.width > 0;
 
   // O ForceGraph só existe depois de haver nós e medidas; antes disso graphRef é nulo.
-  // Por isso o efeito depende de `hasGraph` e aplica o bloom uma única vez.
   useEffect(() => {
-    const graph = graphRef.current;
-    if (!hasGraph || !graph || bloomRef.current) return;
-
-    const bloom = new UnrealBloomPass(new Vector2(bounds.width, bounds.height), 0.6, 0.4, 0.3);
-    graph.postProcessingComposer().addPass(bloom);
-    bloomRef.current = bloom;
-
     // Limita o custo em telas de alta densidade.
-    graph.renderer().setPixelRatio(Math.min(window.devicePixelRatio, 2));
-  }, [hasGraph, bounds.width, bounds.height]);
+    if (hasGraph) graphRef.current?.renderer().setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  }, [hasGraph]);
 
+  // Cada busca ou expansão volta a enquadrar o mapa quando a simulação parar.
   useEffect(() => {
-    bloomRef.current?.setSize(bounds.width, bounds.height);
-  }, [bounds.width, bounds.height]);
+    shouldFitRef.current = true;
+  }, [nodes.length]);
+
+  const handleEngineStop = useCallback(() => {
+    if (!shouldFitRef.current) return;
+    shouldFitRef.current = false;
+    graphRef.current?.zoomToFit(600, 90);
+  }, []);
 
   // Pausa o loop de render quando a aba está oculta.
   useEffect(() => {
@@ -134,8 +138,6 @@ const GraphCanvas = () => {
   // Libera recursos da GPU ao desmontar.
   useEffect(() => {
     return () => {
-      bloomRef.current?.dispose();
-      bloomRef.current = null;
       // O ForceGraph só existe depois do primeiro render com nós medidos, então a ref é lida aqui, no desmonte.
       // eslint-disable-next-line react-hooks/exhaustive-deps
       graphRef.current?._destructor?.();
@@ -144,7 +146,7 @@ const GraphCanvas = () => {
 
   const handleNodeClick = useCallback((node: any) => {
     const { x = 0, y = 0, z = 0 } = node;
-    const distRatio = 1 + 40 / Math.max(Math.hypot(x, y, z), 1);
+    const distRatio = 1 + 140 / Math.max(Math.hypot(x, y, z), 1);
     graphRef.current?.cameraPosition({ x: x * distRatio, y: y * distRatio, z: z * distRatio }, node, 3000);
     setSelectedNode(node);
   }, [setSelectedNode]);
@@ -157,8 +159,7 @@ const GraphCanvas = () => {
   if (nodes.length === 0) return null;
 
   return (
-    // O bloom torna o fundo do canvas opaco (preto); `screen` o deixa transparente sobre o gradiente da página.
-    <div ref={ref} className="absolute top-0 left-0 w-full h-full z-0" style={{ mixBlendMode: 'screen' }}>
+    <div ref={ref} className="absolute top-0 left-0 w-full h-full z-0">
       {bounds.width > 0 && (
         <ForceGraph3DComponent
           ref={graphRef}
@@ -167,18 +168,23 @@ const GraphCanvas = () => {
           graphData={graphData}
           backgroundColor="rgba(0,0,0,0)"
           rendererConfig={{ antialias: true, alpha: true, powerPreference: 'high-performance' }}
-          cooldownTicks={200}
-          nodeLabel="label"
+          cooldownTicks={90}
+          onEngineStop={handleEngineStop}
+          showNavInfo={false}
+          nodeLabel={() => ''}
           linkLabel="name"
           nodeThreeObject={getNodeObject}
           linkColor={getLinkColor}
-          linkWidth={0.3}
-          linkOpacity={0.5}
+          linkWidth={0.4}
+          linkOpacity={0.8}
           onNodeClick={handleNodeClick}
           onNodeDoubleClick={handleNodeDoubleClick}
           onBackgroundClick={clearSelectedNode}
         />
       )}
+      <p className="pointer-events-none absolute bottom-4 left-4 right-4 text-center text-sm text-muted">
+        Clique em uma ideia para ver detalhes. Arraste para girar e use a rolagem para aproximar.
+      </p>
     </div>
   );
 };

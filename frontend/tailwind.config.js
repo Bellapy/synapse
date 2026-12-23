@@ -7,18 +7,17 @@ export default {
   theme: {
     extend: {
       colors: {
-        'deep-space': '#030712',
-        
-        'electric-cyan': '#22d3ee',
-        'magenta-glow': '#d946ef',
-       
-        'counter-red': '#f43f5e', 
-        'expand-green': '#34d399', 
-       
+        ink: '#13111c',
+        surface: '#1c1929',
+        line: '#302b45',
+        paper: '#f3f1fa',
+        muted: '#a7a1bd',
+        violet: { DEFAULT: '#6d5ae6', hover: '#7d6cf0', soft: '#a99cff' },
       },
-      backgroundImage: {
-        'galaxy-gradient': 'radial-gradient(ellipse at 70% 30%, #1e1b4b 0%, #030712 60%)',
-      }
+      fontFamily: {
+        sans: ['"Figtree Variable"', 'system-ui', 'sans-serif'],
+        display: ['"Bricolage Grotesque Variable"', 'system-ui', 'sans-serif'],
+      },
     },
   },
   plugins: [],
