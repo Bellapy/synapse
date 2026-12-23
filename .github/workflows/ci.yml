@@ -97,7 +97,7 @@ jobs:
       contents: read
       id-token: write
     env:
-      AWS_REGION: us-east-1
+      AWS_REGION: us-east-2
       STACK: synapse-prod
     steps:
       - uses: actions/checkout@v4
