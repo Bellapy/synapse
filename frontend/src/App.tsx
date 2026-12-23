@@ -10,6 +10,7 @@ const GraphCanvas = lazy(loadGraphCanvas);
 import SidePanel from './components/SidePanel';
 import ExampleMap from './components/ExampleMap';
 import Logo from './components/Logo';
+import Sky from './components/Sky';
 
 const EXAMPLES = ['Por que sonhamos?', 'Como funciona a inflação?', 'O que é existencialismo?'];
 
@@ -66,6 +67,7 @@ function App() {
   return (
     <MotionConfig reducedMotion="user">
       <main className="relative h-dvh w-full overflow-hidden">
+        <Sky />
         {hasNodes ? (
           <>
             <Suspense fallback={null}>
@@ -80,7 +82,7 @@ function App() {
             </header>
           </>
         ) : (
-          <div className="h-full overflow-y-auto">
+          <div className="relative h-full overflow-y-auto">
             <div className="mx-auto flex min-h-full max-w-6xl flex-col px-5 py-6 md:px-10">
               <header>
                 <Logo />
