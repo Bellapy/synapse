@@ -1,95 +1,112 @@
-import React, { lazy, Suspense, useState } from 'react';
-import { motion } from 'framer-motion';
-import { Search, LoaderCircle, Sparkles } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import useGraphStore from './store/graphStore';
 import { useGraphBusy, useSearchGraph } from './hooks/useGraphQueries';
-import { useSlowHint } from './hooks/useSlowHint';
-// O canvas 3D (three.js) é pesado: só é baixado quando necessário.
-const loadGraphCanvas = () => import('./components/graphCanvas');
-const GraphCanvas = lazy(loadGraphCanvas);
+import type { Scene } from './scene/engine';
+import SceneCanvas from './components/SceneCanvas';
+import SearchForm from './components/SearchForm';
 import SidePanel from './components/SidePanel';
+import TextView from './components/TextView';
+import CursorLight from './components/CursorLight';
+import { Words } from './components/Words';
+import { SynapseNode } from './types';
 
-function App() {
-  const [query, setQuery] = useState('');
+const EXAMPLES = ['Por que sonhamos?', 'Como funciona a inflação?', 'O que é existencialismo?'];
+
+export default function App() {
+  const scene = useRef<Scene | null>(null);
   const search = useSearchGraph();
-  const isLoading = useGraphBusy();
-  const isSlow = useSlowHint(isLoading);
-  const error = useGraphStore(state => state.error);
-  const hasNodes = useGraphStore(state => state.nodes.length > 0);
+  const busy = useGraphBusy();
+  const hasMap = useGraphStore(state => state.nodes.length > 0);
+  const query = useGraphStore(state => state.originalQuery);
+  const panelOpen = useGraphStore(state => !!state.selectedNode);
+  const [night, setNight] = useState(false);
+  const [wantsText, setWantsText] = useState(false);
+  const reading = hasMap && wantsText;
 
-  const handleSearch = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (query.trim() && !isLoading) {
-      search.mutate(query.trim());
-    }
+  const runSearch = (text: string) => {
+    if (!text.trim() || busy) return;
+    setWantsText(false);
+    search.mutate(text.trim());
   };
 
+  const showNeurons = (node?: SynapseNode) => {
+    setWantsText(false);
+    if (node) useGraphStore.getState().setSelectedNode(node);
+  };
+
+  const goHome = () => {
+    setWantsText(false);
+    useGraphStore.getState().setError(null);
+    useGraphStore.getState().clearGraph();
+  };
+
+  useEffect(() => {
+    document.body.classList.toggle('noite', night);
+  }, [night]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      const { selectedNode, clearSelectedNode } = useGraphStore.getState();
+      if (selectedNode) clearSelectedNode();
+      else setWantsText(false);
+    };
+    addEventListener('keydown', onKey);
+    return () => removeEventListener('keydown', onKey);
+  }, []);
+
+  const classes = ['app', hasMap && 'map', reading && 'is-reading', panelOpen && 'has-panel'].filter(Boolean).join(' ');
+
   return (
-    <main className="relative min-h-screen w-full bg-galaxy-gradient overflow-hidden">
-      {hasNodes && (
-        <Suspense fallback={null}>
-          <GraphCanvas />
-        </Suspense>
+    <main className={classes}>
+      <SceneCanvas sceneRef={scene} covered={reading} />
+
+      <header className="topbar">
+        <button className="brand" onClick={goHome}>Synapse</button>
+        {hasMap && (
+          <div className="view-switch" role="group" aria-label="Como ver">
+            <button aria-pressed={!reading} onClick={() => setWantsText(false)}>neurônios</button>
+            <button aria-pressed={reading} onClick={() => { useGraphStore.getState().clearSelectedNode(); setWantsText(true); }}>texto</button>
+          </div>
+        )}
+        <button className="theme" onClick={() => setNight(!night)}>{night ? 'ver em papel' : 'ver à noite'}</button>
+      </header>
+
+      <section className="intro">
+        {!hasMap && (
+          <>
+            <h1>
+              <Words text="Toda pergunta acende" step={0.07} /> <em><Words text="outras" start={0.21} /></em>
+              <Words text="." start={0.28} />
+            </h1>
+            <p>
+              <Words text="Escreva um assunto. O Synapse desenha as ideias como neurônios e mostra como uma leva à outra." start={0.35} step={0.04} />
+            </p>
+          </>
+        )}
+        <SearchForm key={query} onSearch={runSearch} />
+        {!hasMap && (
+          <ul className="examples">
+            {EXAMPLES.map(example => (
+              <li key={example}>
+                <button disabled={busy} onClick={() => runSearch(example)}>{example}</button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      {hasMap && (
+        <div className="zoom">
+          <button onClick={() => { useGraphStore.getState().clearSelectedNode(); scene.current?.recentre(); }} aria-label="Voltar o mapa ao começo" title="Voltar o mapa ao começo">⟲</button>
+          <button onClick={() => scene.current?.zoomIn()} aria-label="Aproximar">+</button>
+          <button onClick={() => scene.current?.zoomOut()} aria-label="Afastar">−</button>
+        </div>
       )}
 
-      <motion.div
-        className="absolute w-full max-w-lg px-4 z-10"
-        initial={{ top: '50%', left: '50%', x: '-50%', y: '-50%' }}
-        animate={{ top: hasNodes ? '2rem' : '50%' }}
-        transition={{ type: 'spring', stiffness: 120, damping: 20, delay: 0.2 }}
-      >
-        <div className="w-full text-center mb-8">
-            <motion.h1 
-                className="text-6xl font-bold text-white tracking-tighter"
-                initial={{ opacity: 1 }}
-                animate={{ opacity: hasNodes ? 0 : 1, y: hasNodes ? -20 : 0 }}
-                transition={{ duration: 0.5 }}
-            >
-                Synapse
-            </motion.h1>
-            <motion.p 
-                className="text-xl text-gray-400 mt-2 font-mono"
-                initial={{ opacity: 1 }}
-                animate={{ opacity: hasNodes ? 0 : 1, y: hasNodes ? -10 : 0 }}
-                transition={{ duration: 0.5, delay: 0.1 }}
-            >
-                The Thought Weaver
-            </motion.p>
-        </div>
-        
-        <form onSubmit={handleSearch} className="glass-panel p-4">
-          <div className="relative">
-            <input
-              type="text"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              onFocus={loadGraphCanvas}
-              placeholder="Tecelã, desvende para mim..."
-              className="w-full bg-white/5 border border-white/10 rounded-lg py-3 px-4 pl-12 focus:outline-none focus:border-electric-cyan transition-all"
-              disabled={isLoading}
-            />
-            <Search className="absolute left-4 top-3.5 text-gray-500 w-5 h-5" />
-            <button
-              type="submit"
-              className="absolute right-2 top-[7px] h-9 px-4 rounded-md bg-magenta-glow/80 hover:bg-magenta-glow text-white font-bold transition-all shadow-lg shadow-magenta-glow/20 flex items-center justify-center gap-2 disabled:bg-gray-500"
-              disabled={isLoading}
-            >
-              {isLoading ? <LoaderCircle className="animate-spin w-5 h-5" /> : <Sparkles className="w-5 h-5" />}
-              <span>Tecelar</span>
-            </button>
-          </div>
-          {isSlow && !error && (
-            <p className="text-gray-400 text-center text-sm mt-2 font-mono">
-              Acordando o servidor gratuito... a primeira busca pode levar até 1 minuto.
-            </p>
-          )}
-          {error && <p className="text-red-400 text-center mt-2">{error}</p>}
-        </form>
-      </motion.div>
-
-      <SidePanel />
+      {reading && <TextView onShowNeuron={showNeurons} />}
+      <SidePanel onGrow={() => setWantsText(false)} />
+      <CursorLight sceneRef={scene} />
     </main>
   );
 }
-
-export default App;
