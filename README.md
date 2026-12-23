@@ -1,6 +1,9 @@
 <div align="center">
 
-<img src="frontend/public/icon-paper.svg" width="72" alt="">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="frontend/public/icon-night.svg">
+  <img src="frontend/public/icon-paper.svg" width="72" alt="">
+</picture>
 
 # Synapse
 
