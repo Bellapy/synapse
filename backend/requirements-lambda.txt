@@ -1,0 +1,3 @@
+-r requirements.txt
+# Adaptador ASGI, usado só no AWS Lambda (lambda_handler.py)
+mangum==0.22.0

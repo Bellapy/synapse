@@ -1,0 +1,199 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: Synapse API - FastAPI no Lambda, com Function URL, metricas e alarmes. Depende de infra/bootstrap.yaml (ver docs/deploy-aws.md).
+
+Parameters:
+  Stage:
+    Type: String
+    Default: prod
+    AllowedPattern: "[a-z0-9-]+"
+  FrontendUrl:
+    Type: String
+    Default: https://synapse-six-inky.vercel.app
+    Description: Origens liberadas no CORS, separadas por virgula
+  ReservedConcurrency:
+    Type: Number
+    Default: -1
+    Description: >-
+      Maximo de execucoes simultaneas. -1 nao reserva nada. Contas novas costumam ter limite total de 10 e recusam
+      qualquer reserva; em contas com limite de 1000, use 5.
+
+Conditions:
+  HasReservedConcurrency: !Not [!Equals [!Ref ReservedConcurrency, -1]]
+
+Resources:
+  ApiFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub synapse-api-${Stage}
+      CodeUri: .build/lambda # gerado por backend/scripts/build_lambda.py
+      Handler: lambda_handler.handler
+      Runtime: python3.13
+      Architectures: [x86_64]
+      MemorySize: 1024
+      Timeout: 60 # a IA tem ate 40s (AI_TOTAL_TIMEOUT_SECONDS)
+      ReservedConcurrentExecutions: !If [HasReservedConcurrency, !Ref ReservedConcurrency, !Ref AWS::NoValue]
+      Environment:
+        Variables:
+          SSM_PARAMETER_PATH: !Sub /synapse/${Stage}
+          FRONTEND_URL: !Ref FrontendUrl
+      LoggingConfig:
+        LogGroup: !Ref ApiLogGroup
+        LogFormat: JSON
+        ApplicationLogLevel: INFO
+        SystemLogLevel: INFO
+      Role: !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/synapse-api-${Stage}
+      # Sem API Gateway: ele corta a resposta em 30s. O CORS fica so no FastAPI, para nao duplicar cabecalhos.
+      FunctionUrlConfig:
+        AuthType: NONE
+
+  ApiLogGroup:
+    Type: AWS::Logs::LogGroup
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      LogGroupName: !Sub /synapse/${Stage}/api
+      RetentionInDays: 7
+
+  # --- Metricas extraidas dos logs JSON (campos "event" e "outcome" definidos no backend) ---
+  AiLatencyFilter:
+    Type: AWS::Logs::MetricFilter
+    Properties:
+      LogGroupName: !Ref ApiLogGroup
+      FilterPattern: '{ ($.event = "ai_call") && ($.outcome = "ok") }'
+      MetricTransformations:
+        - MetricNamespace: !Sub Synapse/${Stage}
+          MetricName: AiLatency
+          MetricValue: $.duration_ms
+          Unit: Milliseconds
+  AiFailureFilter:
+    Type: AWS::Logs::MetricFilter
+    Properties:
+      LogGroupName: !Ref ApiLogGroup
+      FilterPattern: '{ ($.event = "ai_call") && ($.outcome != "ok") }'
+      MetricTransformations:
+        - MetricNamespace: !Sub Synapse/${Stage}
+          MetricName: AiFailures
+          MetricValue: "1"
+          Unit: Count
+  AiUnavailableFilter:
+    Type: AWS::Logs::MetricFilter
+    Properties:
+      LogGroupName: !Ref ApiLogGroup
+      FilterPattern: '{ $.event = "ai_unavailable" }'
+      MetricTransformations:
+        - MetricNamespace: !Sub Synapse/${Stage}
+          MetricName: AiUnavailable
+          MetricValue: "1"
+          Unit: Count
+  CacheHitFilter:
+    Type: AWS::Logs::MetricFilter
+    Properties:
+      LogGroupName: !Ref ApiLogGroup
+      FilterPattern: '{ ($.event = "cache") && ($.outcome = "hit") }'
+      MetricTransformations:
+        - MetricNamespace: !Sub Synapse/${Stage}
+          MetricName: CacheHits
+          MetricValue: "1"
+          Unit: Count
+  CacheMissFilter:
+    Type: AWS::Logs::MetricFilter
+    Properties:
+      LogGroupName: !Ref ApiLogGroup
+      FilterPattern: '{ ($.event = "cache") && ($.outcome = "miss") }'
+      MetricTransformations:
+        - MetricNamespace: !Sub Synapse/${Stage}
+          MetricName: CacheMisses
+          MetricValue: "1"
+          Unit: Count
+
+  # --- Alarmes ---
+  FunctionErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: A funcao quebrou ou estourou o tempo (nao inclui erros tratados pela API)
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions: [{ Name: FunctionName, Value: !Ref ApiFunction }]
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Sub "arn:${AWS::Partition}:sns:${AWS::Region}:${AWS::AccountId}:synapse-alarms-${Stage}"]
+  ThrottlesAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: Requisicoes recusadas por limite de concorrencia
+      Namespace: AWS/Lambda
+      MetricName: Throttles
+      Dimensions: [{ Name: FunctionName, Value: !Ref ApiFunction }]
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 5
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Sub "arn:${AWS::Partition}:sns:${AWS::Region}:${AWS::AccountId}:synapse-alarms-${Stage}"]
+  AiUnavailableAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: Todos os modelos do Gemini falharam em varias buscas
+      Namespace: !Sub Synapse/${Stage}
+      MetricName: AiUnavailable
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 3
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Sub "arn:${AWS::Partition}:sns:${AWS::Region}:${AWS::AccountId}:synapse-alarms-${Stage}"]
+
+  Dashboard:
+    Type: AWS::CloudWatch::Dashboard
+    Properties:
+      DashboardName: !Sub synapse-${Stage}
+      DashboardBody: !Sub |
+        {
+          "widgets": [
+            {"type": "metric", "x": 0, "y": 0, "width": 12, "height": 6, "properties": {
+              "title": "Requisicoes e erros", "region": "${AWS::Region}", "stat": "Sum", "period": 300,
+              "metrics": [
+                ["AWS/Lambda", "Invocations", "FunctionName", "${ApiFunction}"],
+                ["AWS/Lambda", "Errors", "FunctionName", "${ApiFunction}"],
+                ["AWS/Lambda", "Throttles", "FunctionName", "${ApiFunction}"]
+              ]}},
+            {"type": "metric", "x": 12, "y": 0, "width": 12, "height": 6, "properties": {
+              "title": "Latencia da IA (ms)", "region": "${AWS::Region}", "period": 300,
+              "metrics": [
+                ["Synapse/${Stage}", "AiLatency", {"stat": "p50", "label": "p50"}],
+                ["Synapse/${Stage}", "AiLatency", {"stat": "p95", "label": "p95"}]
+              ]}},
+            {"type": "metric", "x": 0, "y": 6, "width": 12, "height": 6, "properties": {
+              "title": "Falhas da IA", "region": "${AWS::Region}", "stat": "Sum", "period": 300,
+              "metrics": [
+                ["Synapse/${Stage}", "AiFailures"],
+                ["Synapse/${Stage}", "AiUnavailable"]
+              ]}},
+            {"type": "metric", "x": 12, "y": 6, "width": 12, "height": 6, "properties": {
+              "title": "Cache", "region": "${AWS::Region}", "stat": "Sum", "period": 300,
+              "metrics": [
+                ["Synapse/${Stage}", "CacheHits"],
+                ["Synapse/${Stage}", "CacheMisses"]
+              ]}},
+            {"type": "log", "x": 0, "y": 12, "width": 12, "height": 6, "properties": {
+              "title": "Chamadas por modelo", "region": "${AWS::Region}", "view": "table",
+              "query": "SOURCE '${ApiLogGroup}' | filter event = 'ai_call' | stats count(*) as chamadas, avg(duration_ms) as media_ms by model, outcome"}},
+            {"type": "log", "x": 12, "y": 12, "width": 12, "height": 6, "properties": {
+              "title": "Cold starts (ms)", "region": "${AWS::Region}", "view": "table",
+              "query": "SOURCE '${ApiLogGroup}' | filter type = 'platform.report' and ispresent(record.metrics.initDurationMs) | stats count(*) as total, avg(record.metrics.initDurationMs) as media, max(record.metrics.initDurationMs) as maximo"}}
+          ]
+        }
+
+Outputs:
+  ApiUrl:
+    Description: Endereco para o VITE_API_URL na Vercel (sem a barra final)
+    Value: !GetAtt ApiFunctionUrl.FunctionUrl
+  DashboardUrl:
+    Value: !Sub https://${AWS::Region}.console.aws.amazon.com/cloudwatch/home?region=${AWS::Region}#dashboards:name=synapse-${Stage}
