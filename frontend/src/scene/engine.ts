@@ -358,7 +358,8 @@ export function createScene(canvas: HTMLCanvasElement, callbacks: SceneCallbacks
       sel = -1;
       frameSet = null;
       panX = panY = 0;
-      zoom = zoomT = 0.7;
+      // A tela inicial é plana e em tamanho real; só o mapa começa afastado.
+      zoom = zoomT = map ? 0.7 : 1;
       drag = pitch = yawT = pitchT = spinY = spinX = 0;
       touched = false;
       if (map) build();
